@@ -129,7 +129,7 @@ function renderChart() {
   $('#chart-exercise').disabled = bodyweight;
   $('#chart-period').textContent = range ? `${prettyDate(shiftDate(selectedDate,1-range),{month:'short',day:'numeric'})} – ${prettyDate(selectedDate,{month:'short',day:'numeric'})}` : `Through ${prettyDate(selectedDate,{month:'short',day:'numeric'})}`;
   $('#chart-legend').innerHTML = series.map(item=>`<span><i class="line-sample line-${item.key}" style="border-color:${item.color}"></i>${item.label}${item.key==='weight'?' (kg)':''}</span>`).join('');
-  $('#chart-scale-note').textContent = bodyweight ? 'Body weight in kg. Scroll for each date; tap a point for its exact value.' : 'Shared integer scale for kg, sets and reps. Scroll for each date; tap a day for exact values.';
+  $('#chart-scale-note').textContent = bodyweight ? 'Body weight in kg. Scroll for each date; tap a point for its exact value.' : 'Only days with workouts are shown. Tap a point for exact kg, sets and reps.';
   $$('#metric-tabs button').forEach(button=>{button.classList.toggle('active',button.dataset.metric===metric);button.setAttribute('aria-pressed',button.dataset.metric===metric);});
   $$('#range-buttons button').forEach(button=>{button.classList.toggle('active',Number(button.dataset.range)===range);button.setAttribute('aria-pressed',Number(button.dataset.range)===range);});
   const describe = point => `${prettyDate(point.date)}: ${series.map(item=>`${item.label} ${num(point[item.key])} ${item.unit}`).join(' · ')}`;
@@ -142,14 +142,13 @@ function renderChart() {
     $('#chart').innerHTML = `<div class="chart-empty"><strong>Consistency becomes a curve.</strong><p>${bodyweight?'Record your body weight':'Log this exercise'} to see your progress here.<br>Only your real data. Every day counts.</p></div>`;
     showPoint(null); return;
   }
-  const H=250,L=43,R=18,T=18,B=42;
+  const H=250,L=43,R=bodyweight?18:26,T=18,B=42;
   const stamp = date => new Date(`${date}T12:00:00Z`).getTime();
   const startDate = range ? shiftDate(selectedDate,1-range) : points[0].date;
   const start = stamp(startDate), end = stamp(selectedDate);
-  const dayCount = Math.round((end-start)/86400000)+1;
-  // Keep every calendar day readable without compressing long ranges on phones.
+  const dateCount = bodyweight ? Math.round((end-start)/86400000)+1 : points.length;
   const viewport = Math.max(260,Math.round($('#chart').getBoundingClientRect().width || 600));
-  const W = Math.max(viewport,L+R+Math.max(0,dayCount-1)*(viewport<360?38:48));
+  const W = Math.max(viewport,L+R+(dateCount-1)*(bodyweight&&viewport<360?38:48));
   const maxWeight = Math.max(...points.map(point=>point.weight)), minWeight = Math.min(...points.map(point=>point.weight));
   const weightSpan = Math.max(maxWeight-minWeight,maxWeight*.15,1);
   const rawLow = bodyweight ? Math.max(0,minWeight-weightSpan*.25) : 0;
@@ -160,33 +159,37 @@ function renderChart() {
   const axisLow = Math.floor(rawLow/step)*step;
   const axisHigh = Math.max(axisLow+step,Math.ceil(rawHigh/step)*step);
   const y = value => H-B-(value-axisLow)/(axisHigh-axisLow)*(H-T-B);
-  const x = point => end===start ? (L+W-R)/2 : L+(stamp(point.date)-start)/(end-start)*(W-L-R);
+  const labelX = index => dateCount===1 ? (L+W-R)/2 : L+(W-L-R)*index/(dateCount-1);
+  const x = index => bodyweight&&end!==start
+    ? L+(stamp(points[index].date)-start)/(end-start)*(W-L-R)
+    : labelX(index);
   const axisNumber = value => new Intl.NumberFormat('en-US',{maximumFractionDigits:0}).format(value);
   const ticks = Array.from({length:Math.round((axisHigh-axisLow)/step)+1},(_,index)=>axisLow+index*step);
-  const labels = Array.from({length:dayCount},(_,index)=>({date:shiftDate(startDate,index),x:dayCount===1?(L+W-R)/2:L+(W-L-R)*index/(dayCount-1)}));
-  const pointMark = (point,item) => {
-    const cx=x(point),cy=y(point[item.key]);
+  const labels = Array.from({length:dateCount},(_,index)=>({date:bodyweight?shiftDate(startDate,index):points[index].date,x:labelX(index)}));
+  const pointMark = (point,item,index) => {
+    const cx=x(index),cy=y(point[item.key]);
     return item.shape==='square' ? `<rect x="${cx-3}" y="${cy-3}" width="6" height="6" fill="white" stroke="${item.color}" stroke-width="1.5"/>` : item.shape==='diamond' ? `<path d="M${cx},${cy-4} l4,4 -4,4 -4,-4 Z" fill="white" stroke="${item.color}" stroke-width="1.5"/>` : `<circle cx="${cx}" cy="${cy}" r="3" fill="white" stroke="${item.color}" stroke-width="1.5"/>`;
   };
   const lines = series.map(item=>{
-    const path = points.map((point,index)=>`${index?'L':'M'}${x(point)},${y(point[item.key])}`).join(' ');
-    return `<g data-series="${item.key}"><path class="series-line" d="${path}" stroke="${item.color}" stroke-width="2.5" stroke-dasharray="${item.dash}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>${points.map(point=>pointMark(point,item)).join('')}</g>`;
+    const path = points.map((point,index)=>`${index?'L':'M'}${x(index)},${y(point[item.key])}`).join(' ');
+    return `<g data-series="${item.key}"><path class="series-line" d="${path}" stroke="${item.color}" stroke-width="2.5" stroke-dasharray="${item.dash}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>${points.map((point,index)=>pointMark(point,item,index)).join('')}</g>`;
   }).join('');
   const hitAreas = points.map((point,index)=>{
-    const left = index===0?L:(x(points[index-1])+x(point))/2;
-    const right = index===points.length-1?W-R:(x(point)+x(points[index+1]))/2;
-    return `<g data-day="${point.date}" tabindex="0" role="button" aria-label="${escape(describe(point))}"><title>${escape(describe(point))}</title><line class="chart-cursor" x1="${x(point)}" x2="${x(point)}" y1="${T}" y2="${H-B}" stroke="#aaa99e" stroke-dasharray="3 4"/><rect x="${left}" y="${T}" width="${Math.max(1,right-left)}" height="${H-T-B}" fill="transparent"/></g>`;
+    const position = x(index);
+    const left = index===0?L:(x(index-1)+position)/2;
+    const right = index===points.length-1?W-R:(position+x(index+1))/2;
+    return `<g data-day="${point.date}" tabindex="0" role="button" aria-label="${escape(describe(point))}"><title>${escape(describe(point))}</title><line class="chart-cursor" x1="${position}" x2="${position}" y1="${T}" y2="${H-B}" stroke="#aaa99e" stroke-dasharray="3 4"/><rect x="${left}" y="${T}" width="${Math.max(1,right-left)}" height="${H-T-B}" fill="transparent"/></g>`;
   }).join('');
   const plot = `<svg class="chart-plot" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="group" aria-label="${bodyweight?'Body weight':'Top weight, sets and reps'} by day. ${escape(points.map(describe).join('; '))}">${ticks.map(value=>`<line x1="${L}" x2="${W-R}" y1="${y(value)}" y2="${y(value)}" stroke="#e9e9e3" stroke-dasharray="3 5"/>`).join('')}${lines}${hitAreas}${labels.map(label=>`<text class="chart-date" x="${label.x}" y="${H-10}" text-anchor="middle">${prettyDate(label.date,{month:'short',day:'numeric'})}</text>`).join('')}</svg>`;
   const axis = `<svg class="chart-fixed-axis" width="${L}" height="${H}" viewBox="0 0 ${L} ${H}" aria-label="Integer value scale"><rect width="${L}" height="${H-B+14}" fill="white"/>${ticks.map(value=>`<text class="chart-tick" x="${L-9}" y="${y(value)+3}" text-anchor="end">${axisNumber(value)}</text>`).join('')}</svg>`;
-  $('#chart').innerHTML = `<div class="chart-scroll" tabindex="0" role="region" aria-label="Daily progress chart. Scroll horizontally to see each date.">${plot}</div>${axis}`;
+  $('#chart').innerHTML = `<div class="chart-scroll" tabindex="0" role="region" aria-label="${bodyweight?'Daily progress chart. Scroll horizontally to see each date.':'Training progress by workout date.'}">${plot}</div>${axis}`;
   const scroll = $('#chart .chart-scroll');
   scroll.scrollLeft = scroll.scrollWidth-scroll.clientWidth;
   $$('#chart [data-day]').forEach((group,index)=>{
     const select = () => showPoint(points[index]);
     group.addEventListener('click',select);
     group.addEventListener('focus',()=>{
-      const position=x(points[index]);
+      const position=x(index);
       if(position<scroll.scrollLeft+L || position>scroll.scrollLeft+scroll.clientWidth-R)scroll.scrollLeft=Math.max(0,position-(scroll.clientWidth+L)/2);
       select();
     });
