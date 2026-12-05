@@ -51,7 +51,17 @@ export function trainingChartPoints(data, exerciseId, endDate, days) {
   const startDate = days ? shiftDate(endDate,1-days) : '0000-01-01';
   const groups = new Map();
   for (const s of data.sessions) if (s.exerciseId===exerciseId && s.date>=startDate && s.date<=endDate) { if (!groups.has(s.date)) groups.set(s.date,[]); groups.get(s.date).push(s); }
-  return [...groups].sort(([a],[b])=>a.localeCompare(b)).map(([date,sessions])=>({ date, ...totals(sessions) }));
+  return [...groups].sort(([a],[b])=>a.localeCompare(b)).map(([date,sessions])=>{
+    const point = { date, sets:0, reps:0, weight:0 };
+    for (const session of sessions) {
+      for (const set of session.sets) {
+        point.sets++;
+        point.reps += set.reps;
+        point.weight += set.weight;
+      }
+    }
+    return point;
+  });
 }
 export function chartPoints(data, exerciseId, metric, endDate, days) {
   const startDate = days ? shiftDate(endDate,1-days) : '0000-01-01';

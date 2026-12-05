@@ -118,7 +118,7 @@ $('#weight-target-form').addEventListener('submit',event=>{
 });
 $('#delete-weight-target').addEventListener('click',()=>deleteWeightTarget(editingTargetDate));
 const trainingSeries = [
-  { key:'weight', label:'Top weight', unit:'kg', color:'#dc2626', dash:'', shape:'circle' },
+  { key:'weight', label:'Total weight', unit:'kg', color:'#dc2626', dash:'', shape:'circle' },
   { key:'sets', label:'Sets', unit:'sets', color:'#16a34a', dash:'', shape:'diamond' },
   { key:'reps', label:'Reps', unit:'reps', color:'#eab308', dash:'', shape:'square' }
 ];
@@ -180,7 +180,7 @@ function renderChart() {
     const right = index===points.length-1?W-R:(position+x(index+1))/2;
     return `<g data-day="${point.date}" tabindex="0" role="button" aria-label="${escape(describe(point))}"><title>${escape(describe(point))}</title><line class="chart-cursor" x1="${position}" x2="${position}" y1="${T}" y2="${H-B}" stroke="#aaa99e" stroke-dasharray="3 4"/><rect x="${left}" y="${T}" width="${Math.max(1,right-left)}" height="${H-T-B}" fill="transparent"/></g>`;
   }).join('');
-  const plot = `<svg class="chart-plot" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="group" aria-label="${bodyweight?'Body weight':'Top weight, sets and reps'} by day. ${escape(points.map(describe).join('; '))}">${ticks.map(value=>`<line x1="${L}" x2="${W-R}" y1="${y(value)}" y2="${y(value)}" stroke="#e9e9e3" stroke-dasharray="3 5"/>`).join('')}${lines}${hitAreas}${labels.map(label=>`<text class="chart-date" x="${label.x}" y="${H-10}" text-anchor="middle">${prettyDate(label.date,{month:'short',day:'numeric'})}</text>`).join('')}</svg>`;
+  const plot = `<svg class="chart-plot" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="group" aria-label="${bodyweight?'Body weight':'Total weight, sets and reps'} by day. ${escape(points.map(describe).join('; '))}">${ticks.map(value=>`<line x1="${L}" x2="${W-R}" y1="${y(value)}" y2="${y(value)}" stroke="#e9e9e3" stroke-dasharray="3 5"/>`).join('')}${lines}${hitAreas}${labels.map(label=>`<text class="chart-date" x="${label.x}" y="${H-10}" text-anchor="middle">${prettyDate(label.date,{month:'short',day:'numeric'})}</text>`).join('')}</svg>`;
   const axis = `<svg class="chart-fixed-axis" width="${L}" height="${H}" viewBox="0 0 ${L} ${H}" aria-label="Integer value scale"><rect width="${L}" height="${H-B+14}" fill="white"/>${ticks.map(value=>`<text class="chart-tick" x="${L-9}" y="${y(value)+3}" text-anchor="end">${axisNumber(value)}</text>`).join('')}</svg>`;
   $('#chart').innerHTML = `<div class="chart-scroll" tabindex="0" role="region" aria-label="${bodyweight?'Daily progress chart. Scroll horizontally to see each date.':'Training progress by workout date.'}">${plot}</div>${axis}`;
   const scroll = $('#chart .chart-scroll');

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { emptyData, validateData, validDate, totals, chartPoints, shiftDate, parseDecimal, removeExercise, copyDay, trainingChartPoints } from './domain.js';
 function fixture(){const data=emptyData(),exerciseId=data.exercises[0].id;data.sessions=[{id:'a',date:'2026-11-01',exerciseId,sets:[{reps:10,weight:50},{reps:8,weight:60}]},{id:'b',date:'2026-11-01',exerciseId,sets:[{reps:5,weight:70}]},{id:'c',date:'2026-11-03',exerciseId,sets:[{reps:8,weight:75}]}];data.bodyweights={'2026-11-01':72.5,'2026-11-03':72};return data;}
 test('totals count real sets, reps, and maximum weight',()=>{const data=fixture();assert.deepEqual(totals(data.sessions.slice(0,2)),{sets:3,reps:23,weight:70});});
-test('chart combines workouts by calendar day without filling missing days with zero',()=>{const data=fixture();assert.deepEqual(chartPoints(data,data.exercises[0].id,'weight','2026-11-03',7),[{date:'2026-11-01',value:70},{date:'2026-11-03',value:75}]);assert.deepEqual(chartPoints(data,data.exercises[0].id,'reps','2026-11-01',7),[{date:'2026-11-01',value:23}]);});
+test('chart combines workouts by calendar day without filling missing days with zero',()=>{const data=fixture();assert.deepEqual(chartPoints(data,data.exercises[0].id,'weight','2026-11-03',7),[{date:'2026-11-01',value:180},{date:'2026-11-03',value:75}]);assert.deepEqual(chartPoints(data,data.exercises[0].id,'reps','2026-11-01',7),[{date:'2026-11-01',value:23}]);});
 test('date windows include both boundaries and exclude future and other exercises',()=>{const data=fixture();data.sessions.push({id:'d',date:'2026-11-03',exerciseId:data.exercises[1].id,sets:[{weight:100,reps:10}]});assert.deepEqual(chartPoints(data,data.exercises[0].id,'sets','2026-11-03',2),[{date:'2026-11-03',value:1}]);assert.deepEqual(chartPoints(data,'anything','bodyweight','2026-11-01',0),[{date:'2026-11-01',value:72.5}]);});
 test('calendar dates handle leap years and month rollover',()=>{assert.equal(validDate('2025-02-29'),false);assert.equal(validDate('2024-02-29'),true);assert.equal(validDate('2026-13-01'),false);assert.equal(shiftDate('2024-03-01',-1),'2024-02-29');});
 test('backup round trips safely and rejects invalid references, duplicate IDs and invalid numbers',()=>{const original=fixture();assert.deepEqual(validateData(JSON.parse(JSON.stringify(original))),original);for(const mutate of [d=>d.sessions[0].sets[0].reps=-1,d=>d.sessions[0].sets[0].weight=NaN,d=>d.sessions[0].exerciseId='missing',d=>d.sessions[1].id='a',d=>d.bodyweights['2026-11-03']=0,d=>d.sessions[0].date='2026-02-30']){const d=fixture();mutate(d);assert.throws(()=>validateData(d));}});
@@ -47,9 +47,11 @@ test('copy rejects same-day, invalid dates and empty source days without mutatio
   assert.equal(JSON.stringify(data),before);
 });
 test('combined chart aligns all three measures and merges multiple workouts on the same day',()=>{
-  const data=fixture(), before=JSON.stringify(data);
+  const data=fixture();
+  data.sessions[0].sets[0].weight=50.5;
+  const before=JSON.stringify(data);
   assert.deepEqual(trainingChartPoints(data,data.exercises[0].id,'2026-11-03',7),[
-    {date:'2026-11-01',weight:70,sets:3,reps:23},
+    {date:'2026-11-01',weight:180.5,sets:3,reps:23},
     {date:'2026-11-03',weight:75,sets:1,reps:8}
   ]);
   assert.equal(JSON.stringify(data),before);
@@ -59,7 +61,7 @@ test('combined chart keeps zero load and excludes missing days, other exercises 
   data.sessions.push({id:'zero',date:'2026-11-02',exerciseId,sets:[{weight:0,reps:12}]});
   data.sessions.push({id:'other',date:'2026-11-02',exerciseId:data.exercises[1].id,sets:[{weight:90,reps:5}]});
   assert.deepEqual(trainingChartPoints(data,exerciseId,'2026-11-02',2),[
-    {date:'2026-11-01',weight:70,sets:3,reps:23},
+    {date:'2026-11-01',weight:180,sets:3,reps:23},
     {date:'2026-11-02',weight:0,sets:1,reps:12}
   ]);
   assert.deepEqual(trainingChartPoints(data,exerciseId,'2026-10-30',7),[]);
