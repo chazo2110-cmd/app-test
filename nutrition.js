@@ -40,6 +40,9 @@ export function dailyNutrition(nutrition, date) {
     return sum;
   }, zeroNutrients());
 }
+export function estimateCalories({ protein, carbs, fat }) {
+  return 4 * protein + 4 * carbs + 9 * fat;
+}
 export function compareNutrient(consumed, target, isLimit = false) {
   if (target === null || target === undefined) return { percent: null, difference: null, status: 'unset' };
   const difference = Math.round((target - consumed) * 1e8) / 1e8;

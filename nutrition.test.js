@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyData, validateData, validDate } from './domain.js';
-import { emptyNutrition, nutritionOf, nutrientsFor, dailyNutrition, compareNutrient, validateNutrition, updateFoodFromDate, foodForDate } from './nutrition.js';
+import { emptyNutrition, nutritionOf, nutrientsFor, dailyNutrition, estimateCalories, compareNutrient, validateNutrition, updateFoodFromDate, foodForDate } from './nutrition.js';
 
 const nutrients = { protein:10, carbs:20, fat:5, sugar:8, salt:0.4 };
 function fixture() {
@@ -24,8 +24,9 @@ test('food portions scale nutrition label values by amount / 100',()=>{
 test('daily totals combine gram and millilitre portions and exclude other dates',()=>{
   const total=dailyNutrition(fixture(),'2026-11-06');
   assert.deepEqual(total,{protein:22.5,carbs:42.5,fat:10,sugar:24.5,salt:0.85});
+  assert.equal(estimateCalories(total),350);
   assert.deepEqual(dailyNutrition(fixture(),'2026-11-05'),nutrients);
-  assert.equal(dailyNutrition(fixture(),'2026-11-07').protein,0);
+  assert.equal(estimateCalories(dailyNutrition(fixture(),'2026-11-07')),0);
 });
 test('comparison distinguishes missing targets, zero limits, remaining, met and over',()=>{
   assert.equal(compareNutrient(20,undefined).status,'unset');
