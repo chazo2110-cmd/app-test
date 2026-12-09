@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyData, validateData, validDate } from './domain.js';
-import { emptyNutrition, nutritionOf, nutrientsFor, dailyNutrition, estimateCalories, compareNutrient, validateNutrition, updateFoodFromDate, foodForDate } from './nutrition.js';
+import { emptyNutrition, nutritionOf, nutrientsFor, dailyNutrition, estimateCalories, calorieTarget, compareNutrient, validateNutrition, updateFoodFromDate, foodForDate } from './nutrition.js';
 
 const nutrients = { protein:10, carbs:20, fat:5, sugar:8, salt:0.4 };
 function fixture() {
@@ -45,19 +45,19 @@ test('nutrition data round trips with training in the same backup',()=>{
   data.nutrition.targets['2026-11-07']={protein:null,carbs:0,fat:60,sugar:0,salt:0.5};
   assert.doesNotThrow(()=>validateData(data));
 });
-test('calorie targets survive backup and may be cleared or absent in older data',()=>{
+test('calorie targets use all three macro targets, including explicit zeros',()=>{
+  assert.equal(calorieTarget({protein:120,carbs:250,fat:60,sugar:30,salt:5}),2020);
+  assert.equal(calorieTarget({protein:120,carbs:250,fat:0}),1480);
+  assert.equal(calorieTarget({protein:120,carbs:250,fat:null}),null);
+  assert.equal(calorieTarget({}),null);
+});
+test('older backups with a manual calorie target retain their macro targets',()=>{
   const data={...emptyData(),nutrition:fixture()};
   const targets=data.nutrition.targets['2026-11-06'];
-  for (const calories of [2000.5, 0, null]) {
-    targets.calories=calories;
-    assert.deepEqual(validateData(JSON.parse(JSON.stringify(data))),data);
-  }
-  for (const calories of [-1, 10001, Infinity, '2000']) {
-    targets.calories=calories;
-    assert.throws(()=>validateData(data),/daily nutrition target/);
-  }
-  delete targets.calories;
-  assert.deepEqual(validateData(data),data);
+  const legacy={...targets,calories:2000};
+  assert.equal(calorieTarget(legacy),1740);
+  data.nutrition.targets['2026-11-06']=legacy;
+  assert.deepEqual(validateData(data).nutrition.targets['2026-11-06'],targets);
 });
 test('catalogue changes or deletion leave saved diary snapshots and totals intact',()=>{
   const nutrition=fixture(),before=dailyNutrition(nutrition,'2026-11-06');

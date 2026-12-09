@@ -44,6 +44,11 @@ export function dailyNutrition(nutrition, date) {
 export function estimateCalories({ protein, carbs, fat }) {
   return 4 * protein + 4 * carbs + 9 * fat;
 }
+export function calorieTarget(targets) {
+  return [targets.protein, targets.carbs, targets.fat].every(Number.isFinite)
+    ? estimateCalories(targets)
+    : null;
+}
 export function compareNutrient(consumed, target, isLimit = false) {
   if (target === null || target === undefined) return { percent: null, difference: null, status: 'unset' };
   const difference = Math.round((target - consumed) * 1e8) / 1e8;
@@ -77,17 +82,13 @@ export function validateNutrition(value, validDate) {
   }
   const validTarget = amount => amount === null || (Number.isFinite(amount) && amount >= 0 && amount <= DAILY_TARGET_MAX);
   for (const [date, targets] of Object.entries(value.targets)) {
-    if (!validDate(date) || !targets || !NUTRIENTS.every(key => validTarget(targets[key])) ||
-        (targets.calories !== undefined && !validTarget(targets.calories))) throw new Error('A daily nutrition target is invalid.');
+    if (!validDate(date) || !targets || !NUTRIENTS.every(key => validTarget(targets[key]))) throw new Error('A daily nutrition target is invalid.');
   }
   const cleanNutrients = values => Object.fromEntries(NUTRIENTS.map(key => [key, values[key]]));
   return {
     foods: value.foods.map(food => ({ id: food.id, name: food.name.trim(), unit: food.unit, nutrients: cleanNutrients(food.nutrients), ...(food.versions ? { versions:food.versions.map(version => ({effectiveDate:version.effectiveDate, name:version.name.trim(), unit:version.unit, nutrients:cleanNutrients(version.nutrients)})) } : {}) })),
     // Keep past snapshots and optional identity links, including links to deleted foods.
     entries: value.entries.map(entry => ({ id: entry.id, date: entry.date, name: entry.name.trim(), unit: entry.unit, amount: entry.amount, nutrients: cleanNutrients(entry.nutrients), ...(entry.foodId ? {foodId:entry.foodId} : {}) })),
-    targets: Object.fromEntries(Object.entries(value.targets).map(([date, targets]) => [date, {
-      ...Object.fromEntries(NUTRIENTS.map(key => [key, targets[key]])),
-      ...(targets.calories !== undefined ? { calories: targets.calories } : {})
-    }]))
+    targets: Object.fromEntries(Object.entries(value.targets).map(([date, targets]) => [date, Object.fromEntries(NUTRIENTS.map(key => [key, targets[key]]))]))
   };
 }
