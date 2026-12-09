@@ -45,6 +45,20 @@ test('nutrition data round trips with training in the same backup',()=>{
   data.nutrition.targets['2026-11-07']={protein:null,carbs:0,fat:60,sugar:0,salt:0.5};
   assert.doesNotThrow(()=>validateData(data));
 });
+test('calorie targets survive backup and may be cleared or absent in older data',()=>{
+  const data={...emptyData(),nutrition:fixture()};
+  const targets=data.nutrition.targets['2026-11-06'];
+  for (const calories of [2000.5, 0, null]) {
+    targets.calories=calories;
+    assert.deepEqual(validateData(JSON.parse(JSON.stringify(data))),data);
+  }
+  for (const calories of [-1, 10001, Infinity, '2000']) {
+    targets.calories=calories;
+    assert.throws(()=>validateData(data),/daily nutrition target/);
+  }
+  delete targets.calories;
+  assert.deepEqual(validateData(data),data);
+});
 test('catalogue changes or deletion leave saved diary snapshots and totals intact',()=>{
   const nutrition=fixture(),before=dailyNutrition(nutrition,'2026-11-06');
   nutrition.foods[0].nutrients.protein=99;

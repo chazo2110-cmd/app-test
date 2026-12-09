@@ -1,15 +1,18 @@
 import { id, parseDecimal, shiftDate, validateData, localDate } from './domain.js';
-import { NUTRIENTS, NUTRIENT_LABELS, nutritionOf, nutrientsFor, dailyNutrition, estimateCalories, compareNutrient, foodForDate, entryBelongsToFood, updateFoodFromDate } from './nutrition.js';
+import { DAILY_TARGET_MAX, NUTRIENTS, NUTRIENT_LABELS, nutritionOf, nutrientsFor, dailyNutrition, estimateCalories, compareNutrient, foodForDate, entryBelongsToFood, updateFoodFromDate } from './nutrition.js';
 
 export function initNutrition({ getData, getDate, save, toast }) {
   const $ = selector => document.querySelector(selector);
   const esc = value => String(value).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const number = value => new Intl.NumberFormat('en-US', { maximumFractionDigits:2 }).format(value);
   const labelDate = date => new Date(`${date}T12:00:00`).toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'});
+  const targetKeys = ['calories', ...NUTRIENTS];
+  const labels = { ...NUTRIENT_LABELS, calories: 'Calories' };
+  const targetUnit = key => key === 'calories' ? 'kcal' : 'g';
   const isLimit = key => key === 'sugar' || key === 'salt';
   let editingEntry = null, editingFood = null, renderedDate = null, renderedTargets = null;
 
-  $('#target-fields').innerHTML = NUTRIENTS.map(key => `<div><label for="target-${key}">${NUTRIENT_LABELS[key]}${isLimit(key)?' limit':''} (g)</label><input id="target-${key}" type="text" inputmode="decimal" placeholder="Not set"></div>`).join('');
+  $('#target-fields').innerHTML = targetKeys.map(key => `<div><label for="target-${key}">${labels[key]}${isLimit(key)?' limit':''} (${targetUnit(key)})</label><input id="target-${key}" type="text" inputmode="decimal" placeholder="Not set"></div>`).join('');
   $('#food-nutrient-fields').innerHTML = NUTRIENTS.map(key => `<div><label for="food-${key}">${NUTRIENT_LABELS[key]} (g)</label><input id="food-${key}" type="text" inputmode="decimal" value="0" required></div>`).join('');
 
   function commit(nutrition) {
@@ -41,20 +44,23 @@ export function initNutrition({ getData, getDate, save, toast }) {
     if (date !== renderedDate || (editingEntry && !nutrition.entries.some(e => e.id === editingEntry))) resetEntry();
     const targets = nutrition.targets[date] || {}, targetSignature = JSON.stringify(targets);
     if (date !== renderedDate || targetSignature !== renderedTargets) {
-      for (const key of NUTRIENTS) $(`#target-${key}`).value = targets[key] ?? '';
+      for (const key of targetKeys) $(`#target-${key}`).value = targets[key] ?? '';
       $('#targets-error').textContent = '';
     }
     renderedDate = date; renderedTargets = targetSignature;
     $('#nutrition-date').textContent = labelDate(date).toUpperCase();
     $('#previous-targets').disabled = !nutrition.targets[shiftDate(date, -1)];
     const total = dailyNutrition(nutrition, date);
-    const calorieCard = `<article class="nutrient-card"><span>Total calories (est.)</span><div><strong>${number(estimateCalories(total))}</strong><small>kcal</small></div></article>`;
-    const nutrientCards = NUTRIENTS.map(key => {
-      const target = targets[key], comparison = compareNutrient(total[key], target, isLimit(key));
-      const text = comparison.status === 'unset' ? 'Set a daily target' : comparison.status === 'over' ? `${number(-comparison.difference)} g over ${isLimit(key)?'limit':'target'}` : comparison.status === 'within' ? `${number(comparison.difference)} g below limit` : comparison.status === 'met' ? 'Target reached' : `${number(comparison.difference)} g remaining`;
-      return `<article class="nutrient-card"><span>${NUTRIENT_LABELS[key]}${isLimit(key)?' · limit':''}</span><div><strong>${number(total[key])}</strong><small>/ ${target == null?'—':number(target)} g</small></div><div class="nutrient-track" aria-hidden="true"><i style="width:${comparison.percent === null?0:Math.max(0,Math.min(100,comparison.percent))}%"></i></div><p class="${comparison.status === 'over'?'nutrient-over':''}">${text}</p></article>`;
+    $('#nutrient-cards').innerHTML = targetKeys.map(key => {
+      const calories = key === 'calories';
+      const consumed = calories ? estimateCalories(total) : total[key];
+      const unit = targetUnit(key), label = calories ? 'Total calories (est.)' : labels[key];
+      const target = targets[key], limit = isLimit(key);
+      const comparison = compareNutrient(consumed, target, limit);
+      const text = comparison.status === 'unset' ? 'Set a daily target' : comparison.status === 'over' ? `${number(-comparison.difference)} ${unit} over ${limit?'limit':'target'}` : comparison.status === 'within' ? `${number(comparison.difference)} ${unit} below limit` : comparison.status === 'met' ? 'Target reached' : `${number(comparison.difference)} ${unit} remaining`;
+      const progress = comparison.percent === null ? 0 : Math.max(0, Math.min(100, comparison.percent));
+      return `<article class="nutrient-card"><span>${label}${limit?' · limit':''}</span><div><strong>${number(consumed)}</strong><small>/ ${target == null?'—':number(target)} ${unit}</small></div><div class="nutrient-track" aria-hidden="true"><i style="width:${progress}%"></i></div><p class="${comparison.status === 'over'?'nutrient-over':''}">${text}</p></article>`;
     }).join('');
-    $('#nutrient-cards').innerHTML = calorieCard + nutrientCards;
     const previous = $('#diary-food').value;
     $('#diary-food').innerHTML = nutrition.foods.map(food => `<option value="${esc(food.id)}">${esc(foodForDate(food, date).name)} · ${foodForDate(food, date).unit}</option>`).join('') || '<option value="">No foods yet</option>';
     if (editingEntry) {
@@ -72,9 +78,12 @@ export function initNutrition({ getData, getDate, save, toast }) {
 
   $('#targets-form').addEventListener('submit', event => {
     event.preventDefault(); const targets = {};
-    for (const key of NUTRIENTS) {
+    for (const key of targetKeys) {
       const text = $(`#target-${key}`).value.trim(), value = text === '' ? null : parseDecimal(text);
-      if (value !== null && (!Number.isFinite(value) || value < 0 || value > 10000)) { $('#targets-error').textContent = 'Enter amounts from 0 to 10000 g, or leave blank. Use a dot or comma for decimals.'; return; }
+      if (value !== null && (!Number.isFinite(value) || value < 0 || value > DAILY_TARGET_MAX)) {
+        $('#targets-error').textContent = `Enter ${labels[key].toLowerCase()} from 0 to ${DAILY_TARGET_MAX} ${targetUnit(key)}, or leave blank. Use a dot or comma for decimals.`;
+        return;
+      }
       targets[key] = value;
     }
     const nutrition = nutritionOf(getData());
@@ -82,7 +91,7 @@ export function initNutrition({ getData, getDate, save, toast }) {
   });
   $('#previous-targets').addEventListener('click', () => {
     const targets = nutritionOf(getData()).targets[shiftDate(getDate(), -1)]; if (!targets) return;
-    for (const key of NUTRIENTS) $(`#target-${key}`).value = targets[key] ?? '';
+    for (const key of targetKeys) $(`#target-${key}`).value = targets[key] ?? '';
     $('#targets-error').textContent = ''; toast('Previous targets filled in. Choose Save targets to apply.');
   });
   function openFood(food = null) {

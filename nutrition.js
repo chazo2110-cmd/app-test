@@ -1,4 +1,5 @@
 export const NUTRIENTS = ['protein', 'carbs', 'fat', 'sugar', 'salt'];
+export const DAILY_TARGET_MAX = 10000;
 export const NUTRIENT_LABELS = { protein: 'Protein', carbs: 'Carbs', fat: 'Fat', sugar: 'Sugar', salt: 'Salt' };
 export function emptyNutrition() { return { foods: [], entries: [], targets: {} }; }
 export function nutritionOf(data) { return data.nutrition || emptyNutrition(); }
@@ -74,14 +75,19 @@ export function validateNutrition(value, validDate) {
     entryIds.add(entry.id);
     if (entry.foodId !== undefined && (typeof entry.foodId !== 'string' || !entry.foodId)) throw new Error('A food diary reference is invalid.');
   }
+  const validTarget = amount => amount === null || (Number.isFinite(amount) && amount >= 0 && amount <= DAILY_TARGET_MAX);
   for (const [date, targets] of Object.entries(value.targets)) {
-    if (!validDate(date) || !targets || !NUTRIENTS.every(key => targets[key] === null || (Number.isFinite(targets[key]) && targets[key] >= 0 && targets[key] <= 10000))) throw new Error('A daily nutrition target is invalid.');
+    if (!validDate(date) || !targets || !NUTRIENTS.every(key => validTarget(targets[key])) ||
+        (targets.calories !== undefined && !validTarget(targets.calories))) throw new Error('A daily nutrition target is invalid.');
   }
   const cleanNutrients = values => Object.fromEntries(NUTRIENTS.map(key => [key, values[key]]));
   return {
     foods: value.foods.map(food => ({ id: food.id, name: food.name.trim(), unit: food.unit, nutrients: cleanNutrients(food.nutrients), ...(food.versions ? { versions:food.versions.map(version => ({effectiveDate:version.effectiveDate, name:version.name.trim(), unit:version.unit, nutrients:cleanNutrients(version.nutrients)})) } : {}) })),
     // Keep past snapshots and optional identity links, including links to deleted foods.
     entries: value.entries.map(entry => ({ id: entry.id, date: entry.date, name: entry.name.trim(), unit: entry.unit, amount: entry.amount, nutrients: cleanNutrients(entry.nutrients), ...(entry.foodId ? {foodId:entry.foodId} : {}) })),
-    targets: Object.fromEntries(Object.entries(value.targets).map(([date, targets]) => [date, Object.fromEntries(NUTRIENTS.map(key => [key, targets[key]]))]))
+    targets: Object.fromEntries(Object.entries(value.targets).map(([date, targets]) => [date, {
+      ...Object.fromEntries(NUTRIENTS.map(key => [key, targets[key]])),
+      ...(targets.calories !== undefined ? { calories: targets.calories } : {})
+    }]))
   };
 }
